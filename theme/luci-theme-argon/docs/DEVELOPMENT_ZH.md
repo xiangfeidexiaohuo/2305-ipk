@@ -29,7 +29,7 @@ make package/luci-theme-argon/compile V=s
 
 | 位置 | 用途 |
 | --- | --- |
-| `less/cascade.less` | 样式入口及导入顺序 |
+| `less/base.less`, `less/admin.less`, `less/cascade.less` | 样式入口及导入顺序 |
 | `less/theme.less` | 亮暗配色和语义颜色 token |
 | `less/spacing.less`、`less/shape.less` | 间距及圆角 |
 | `less/components/` | 通用控件、表格、标签页、弹窗、外观菜单 |
@@ -48,10 +48,10 @@ make package/luci-theme-argon/compile V=s
 
 ```sh
 npm install --global less@4.1.3
-lessc less/cascade.less htdocs/luci-static/argon/css/cascade.css
+sh tools/build-theme-assets.sh
 ```
 
-亮暗色共用一份样式。`theme.less` 中 `@theme-palette` 每行以 `角色: 亮色, 暗色;` 定义颜色；单值表示两种模式共用。文字、背景、边框和状态使用各自语义 token；旧变量别名仅用于 LuCI 兼容。
+亮暗色共用 `base.css`。后台和自定义认证界面额外加载 `admin.css`。两个文件分别更新缓存版本，独立入口 `cascade.css` 使用各文件的内容哈希加载完整样式。修改主题 JavaScript 后也需运行上述命令，更新 LuCI 模块缓存使用的 `js-version`。`theme.less` 中 `@theme-palette` 每行以 `角色: 亮色, 暗色;` 定义颜色；单值表示两种模式共用。文字、背景、边框和状态使用各自语义 token；旧变量别名仅用于 LuCI 兼容。
 
 导入顺序为 token、基础控件、登录与后台布局、共享组件、页面适配、响应式规则。通用行为放入对应组件模块，插件选择器放在 `pages/`；`page-fix.less` 只维护导入索引。
 
@@ -144,3 +144,5 @@ UCODE_BIN=/path/to/ucode sh .github/scripts/check_theme.sh
 脚本检查 JavaScript、Shell、Ucode 语法，核对 LESS 与 CSS 产物，并运行 Node / Python 测试。CI 的 Ucode 构建步骤见 [check.yml](../.github/workflows/check.yml)。
 
 UI 改动应检查实际受影响页面的亮暗色、桌面与窄屏，以及相关的键盘焦点、长文本和减少动画场景。网络和硬件行为仍需相应 OpenWrt 环境验证。
+
+登录和主题设置的检查应包含 Firefox ESR 115、128、140、153，保留浏览器默认的特性设置。`argon-compat.js` 仅在缺少原生 `:has()` 时为组合控件和下拉表格添加 DOM 标记，通过可容错的 `:is()` 选择器提供样式。新增浏览器 API 应检测能力，JavaScript 查询应避免不受支持的选择器。此兼容处理覆盖主题常用控件，插件专属布局仍需单独验证。

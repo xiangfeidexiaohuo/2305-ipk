@@ -29,7 +29,7 @@ Translations use `PKG_PO_VERSION` to follow the theme release, including `-r<rev
 
 | Location | Responsibility |
 | --- | --- |
-| `less/cascade.less` | Style entry point and import order |
+| `less/base.less`, `less/admin.less`, `less/cascade.less` | Style entry point and import order |
 | `less/theme.less` | Light/dark palette and semantic color tokens |
 | `less/spacing.less`, `less/shape.less` | Spacing and corner tokens |
 | `less/components/` | Shared controls, tables, tabs, dialogs and appearance menu |
@@ -44,14 +44,14 @@ Translations use `PKG_PO_VERSION` to follow the theme release, including `-r<rev
 
 ## Styles
 
-Edit LESS sources, then regenerate the committed stylesheet with LESS 4.1.3:
+Edit LESS sources, then regenerate the committed stylesheets with LESS 4.1.3:
 
 ```sh
 npm install --global less@4.1.3
-lessc less/cascade.less htdocs/luci-static/argon/css/cascade.css
+sh tools/build-theme-assets.sh
 ```
 
-Light and dark modes share this one stylesheet. Each `@theme-palette` row in `theme.less` defines `role: light, dark;`; one value means both modes share it. Use semantic tokens for text, surfaces, borders and states. Legacy variable aliases exist for LuCI compatibility.
+Both appearances use `base.css`. Admin pages and custom authentication interfaces also load `admin.css`. Each file has its own cache version. The standalone `cascade.css` imports both files with content hashes. Run the same command after editing theme JavaScript to regenerate `js-version` for the LuCI module loader. Each `@theme-palette` row in `theme.less` defines `role: light, dark;`; one value means both modes share it. Use semantic tokens for text, surfaces, borders and states. Legacy variable aliases exist for LuCI compatibility.
 
 Imports run from tokens and base controls through login/application layout, shared components, page adaptations, and responsive rules. Add common behavior to its component module; keep plugin selectors in `pages/`. The `page-fix.less` file is an import index.
 
@@ -144,3 +144,5 @@ UCODE_BIN=/path/to/ucode sh .github/scripts/check_theme.sh
 The script checks JavaScript, shell and Ucode syntax, verifies compiled CSS against LESS, and runs the Node/Python tests. CI's Ucode build is defined in [check.yml](../.github/workflows/check.yml).
 
 For UI changes, check the actual affected LuCI pages in light/dark modes and desktop/mobile widths, including keyboard focus, long text and reduced motion where relevant. Network and hardware behavior still needs a suitable OpenWrt environment.
+
+Include Firefox ESR 115, 128, 140 and 153 when checking login and theme settings. Leave browser feature preferences at their defaults. `argon-compat.js` supplies DOM markers for joined controls and dropdown table sections only when native `:has()` is unavailable; use forgiving `:is()` lists to keep those fallback selectors valid. Keep new browser API use feature-detected, and avoid unsupported selectors in JavaScript queries. The fallback covers common theme controls; plugin-specific layouts need their own checks.

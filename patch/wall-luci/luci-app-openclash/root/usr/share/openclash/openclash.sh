@@ -136,14 +136,27 @@ config_download_managed()
    [ "$(uci_get_config "small_flash_memory")" = "1" ] && core="/tmp/etc/openclash/core/clash_meta"
    if ! "$core" -v 2>/dev/null | grep -q oix || ! "$core" oix managed-config --check >/dev/null 2>&1; then
       OIX_INSTALL_ONLY=1 /usr/share/openclash/openclash_core.sh Oix >/dev/null 2>&1
-   fi
-   if ! "$core" -v 2>/dev/null | grep -q oix || ! "$core" oix managed-config --check >/dev/null 2>&1; then
-      LOG_ERROR "Config File【$name】Needs The oixCloud Core, Please Install It First"
-      DOWNLOAD_RESULT=1
-      return
+      if ! "$core" -v 2>/dev/null | grep -q oix || ! "$core" oix managed-config --check >/dev/null 2>&1; then
+         LOG_ERROR "Config File【$name】Needs The oixCloud Core, Please Install It First"
+         DOWNLOAD_RESULT=1
+         return
+      fi
    fi
    LOG_INFO "Config File【$name】Downloading Through The Core..."
-   reply=$(printf '{"token":"%s","output":"%s"}' "$oix_token" "$CFG_FILE" | OIX_CLIENT=openclash CLASH_HOME_DIR="$CLASH_CONFIG" "$core" oix managed-config -format lines 2>/dev/null)
+   reply=$(printf '{"token":"%s","output":"%s"}' "$oix_token" "$CFG_FILE" | lua -e '
+      local fs = require "luci.openclash"
+      local json = require "luci.jsonc"
+      local request = json.parse(io.read("*a"))
+      local reply = fs.oix_cli("managed-config", request)
+      if not reply then
+         print("error=The oixCloud core is not installed or too old; install it from the Core settings and try again")
+         os.exit(1)
+      end
+      if reply.error then
+         print("error=" .. tostring(reply.error):gsub("[\r\n]", " "))
+         os.exit(1)
+      end
+   ' 2>/dev/null)
    DOWNLOAD_RESULT=$?
    if [ "$DOWNLOAD_RESULT" -ne 0 ]; then
       LOG_OUT "Config File【$name】Download Failed:【$(printf '%s\n' "$reply" | sed -n 's/^error=//p')】"
@@ -521,31 +534,32 @@ sub_info_get()
          done
       fi
    fi
-
    if [ "${sub_convert:-0}" -eq 0 ]; then
       subscribe_url=$address
-   elif [ "${sub_convert:-0}" -eq 1 ] && [ -n "$template" ]; then
+   elif [ "${sub_convert:-0}" -eq 1 ]; then
       while IFS= read -r line; do
          line=$(echo "$line" | tr -d '\r')
          subscribe_url=$([ -n "$subscribe_url" ] && echo "$subscribe_url|")$(urlencode "$line")
       done <<EOF
 $address
 EOF
-      if [ "$template" != "0" ]; then
-         template_path=$(grep "^$template," /usr/share/openclash/res/sub_ini.list |awk -F ',' '{print $3}' 2>/dev/null)
-      else
-         template_path=$custom_template_url
+      if [ -n "${template:-}" ]; then
+         if [ "$template" != "0" ]; then
+            template_path=$(grep "^$template," /usr/share/openclash/res/sub_ini.list | awk -F ',' '{print $3}' 2>/dev/null)
+         else
+            template_path=$custom_template_url
+         fi
       fi
+      config_list_foreach "$section" "custom_params" convert_custom_param
+      [ -n "$key_match_param" ] && key_match_param="$(urlencode "(?i)$key_match_param")"
+      [ -n "$key_ex_match_param" ] && key_ex_match_param="$(urlencode "(?i)$key_ex_match_param")"
+      template_param=""
       if [ -n "$template_path" ]; then
-         config_list_foreach "$section" "custom_params" convert_custom_param
          template_path_encode=$(urlencode "$template_path")
-         [ -n "$key_match_param" ] && key_match_param="$(urlencode "(?i)$key_match_param")"
-         [ -n "$key_ex_match_param" ] && key_ex_match_param="$(urlencode "(?i)$key_ex_match_param")"
-         subscribe_url_param="?target=clash&new_name=true&url=$subscribe_url&config=$template_path_encode&include=$key_match_param&exclude=$key_ex_match_param&emoji=$emoji&list=false&sort=$sort$udp&scv=$skip_cert_verify&append_type=$node_type&fdn=true$rule_provider$tfo$tls13$append_custom_params"
-         c_address="$convert_address"
-      else
-         subscribe_url=$address
+         template_param="&config=$template_path_encode"
       fi
+      subscribe_url_param="?target=clash&new_name=true&url=$subscribe_url$template_param&include=$key_match_param&exclude=$key_ex_match_param&emoji=$emoji&list=false&sort=$sort$udp&scv=$skip_cert_verify&append_type=$node_type&fdn=true$rule_provider$tfo$tls13$append_custom_params"
+      c_address="$convert_address"
    else
       subscribe_url=$address
    fi
